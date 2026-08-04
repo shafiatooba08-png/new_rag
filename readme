@@ -1,0 +1,156 @@
+# NextBridge RAG Assistant
+
+An AI-powered **Retrieval-Augmented Generation (RAG)** assistant that enables users to query organizational documents using natural language. The application combines semantic search with Large Language Models (LLMs) to deliver accurate, context-aware responses from internal knowledge bases.
+
+---
+
+## Features
+
+- 📄 PDF document ingestion and processing
+- 🔍 Semantic search with ChromaDB
+- 🤖 Context-aware responses using LangChain
+- 💬 Streaming chat interface
+- 🧠 Conversation memory
+- 🛡️ Domain-specific guardrails
+- 🌐 Web search fallback (Tavily)
+- 🎙️ Speech-to-Text (Voice Input)
+- 🔊 Text-to-Speech (Voice Output)
+- 📧 AI-powered email drafting and sending
+- 🖥️ FastAPI backend with Streamlit frontend
+
+---
+
+## Tech Stack
+
+| Category | Technologies |
+|----------|--------------|
+| Backend | FastAPI, Python |
+| Frontend | Streamlit |
+| Framework | LangChain |
+| Vector Database | ChromaDB |
+| LLMs | Ollama, Groq |
+| Embeddings | Sentence Transformers |
+| Search | Tavily API |
+| Voice | SpeechRecognition, pyttsx3 |
+
+---
+
+## Architecture
+
+```
+User
+  │
+  ▼
+Streamlit UI
+  │
+  ▼
+FastAPI
+  │
+  ▼
+Guardrails
+  │
+  ▼
+Retriever (ChromaDB)
+  │
+  ▼
+Relevant Document Chunks
+  │
+  ▼
+LLM (Ollama/Groq)
+  │
+  ▼
+Generated Response
+```
+
+---
+
+## Project Structure
+
+```text
+RAG/
+├── api/
+├── data/
+├── embeddings/
+├── email/
+├── llm/
+├── loaders/
+├── memory/
+├── rag/
+├── retriever/
+├── splitters/
+├── stt/
+├── tts/
+├── ui/
+├── vectorstore/
+├── main.py
+├── requirements.txt
+└── .env
+```
+
+---
+
+## Installation
+
+```bash
+# Clone the repository
+git clone <repository-url>
+
+# Navigate to project
+cd RAG
+
+# Create virtual environment
+python -m venv venv
+
+# Activate (Windows)
+venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+---
+
+## Environment Variables
+
+Create a `.env` file:
+
+```env
+MODEL_NAME=qwen3:8b
+OLLAMA_URL=http://localhost:11434
+GROQ_API_KEY=your_groq_api_key
+TAVILY_API_KEY=your_tavily_api_key
+EMAIL_ADDRESS=your_email
+EMAIL_PASSWORD=your_password
+```
+
+---
+
+## Run the Application
+
+Start the FastAPI server:
+
+```bash
+uvicorn main:app --reload
+```
+
+Launch the Streamlit UI:
+
+```bash
+streamlit run ui/app.py
+```
+
+---
+
+## Future Improvements
+
+- Hybrid Search (BM25 + Vector Search)
+- Knowledge Graph Integration
+- Docker Deployment
+- User Authentication
+- Source Citations
+
+---
+
+## License
+
+This project is intended for educational and enterprise knowledge management purposes.

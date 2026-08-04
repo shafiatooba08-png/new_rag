@@ -1,0 +1,29 @@
+# Environment
+.env
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# IDE
+.vscode/
+.idea/
+
+# Database
+*.db
+
+# ChromaDB
+data/chroma_db/
+vectorstore/
+
+# Audio
+audio/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
