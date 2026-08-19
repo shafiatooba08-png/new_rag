@@ -1,6 +1,7 @@
 # Environment
 .env
 venv/
+venv312/
 
 # Python
 __pycache__/

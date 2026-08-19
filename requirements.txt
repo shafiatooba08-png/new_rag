@@ -19,3 +19,4 @@ speechrecognition==3.17.0
 SQLAlchemy==2.0.51
 streamlit==1.60.0
 tavily_python==0.7.26
+langgraph>=0.6.0

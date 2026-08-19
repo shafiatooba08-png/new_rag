@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from .service import EmailService
 from .receiver import EmailReceiver
 
-from api.dependencies import rag
+from api.dependencies import llm, memory
 
 
 router = APIRouter(
@@ -18,10 +18,11 @@ email_service = EmailService()
 
 
 
-# Connect Email Receiver with RAG
+# Connect Email Receiver with RAG (LangGraph version)
 
 email_receiver = EmailReceiver(
-    rag=rag
+    llm=llm,
+    memory=memory
 )
 
 

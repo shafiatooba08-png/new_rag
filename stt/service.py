@@ -53,3 +53,23 @@ class SpeechToTextService:
 
         except sr.RequestError:
             return "Speech recognition service unavailable."
+
+
+    def transcribe_file(self, file_path: str) -> str:
+
+        with sr.AudioFile(file_path) as source:
+
+            audio_data = self.recognizer.record(
+                source
+            )
+
+        try:
+            return self.recognizer.recognize_google(
+                audio_data
+            )
+
+        except sr.UnknownValueError:
+            return "Could not understand audio."
+
+        except sr.RequestError:
+            return "Speech recognition service unavailable."

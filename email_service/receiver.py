@@ -1,16 +1,20 @@
 import imapclient
 import pyzmail
 
+from rag.graph import generate_email_acknowledgement
+
 
 class EmailReceiver:
 
 
     def __init__(
         self,
-        rag=None
+        llm=None,
+        memory=None
     ):
 
-        self.rag = rag
+        self.llm = llm
+        self.memory = memory
 
         # Replace these with your real credentials
         self.email = "your_company_email@gmail.com"
@@ -226,18 +230,18 @@ class EmailReceiver:
 
 
 
-        # Generate acknowledgement using RAG
+        # Generate acknowledgement using RAG (LangGraph version)
 
-        if self.rag:
+        if self.llm and self.memory:
 
 
-            acknowledgement = (
+            acknowledgement = generate_email_acknowledgement(
 
-                self.rag.generate_email_acknowledgement(
+                self.llm,
 
-                    body
+                self.memory,
 
-                )
+                body
 
             )
 

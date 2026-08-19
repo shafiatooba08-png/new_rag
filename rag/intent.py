@@ -1,5 +1,6 @@
 from langchain_core.prompts import ChatPromptTemplate
 import json
+import re
 
 
 class IntentDetector:
@@ -21,7 +22,7 @@ Classify the user's request into one of these actions:
 2. send_email
 - User wants to send an email, contact HR, manager, department, or any person.
 
-Return ONLY JSON.
+Return ONLY JSON. Do not use markdown code fences. Do not add any explanation.
 
 Examples:
 
@@ -65,14 +66,27 @@ JSON:
             messages
         )
 
+        raw = response.content.strip()
+
+        # Remove markdown code fences if the LLM wrapped the JSON in them
+        # e.g. ```json { ... } ``` or ``` { ... } ```
+        if raw.startswith("```"):
+            raw = re.sub(r"^```(?:json)?", "", raw)
+            raw = re.sub(r"```$", "", raw)
+            raw = raw.strip()
 
         try:
 
-            return json.loads(
-                response.content
-            )
+            result = json.loads(raw)
 
-        except Exception:
+            if "action" not in result:
+                return {"action": "chat"}
+
+            return result
+
+        except Exception as e:
+
+            print("Intent detection JSON parse failed:", e, "| raw response:", raw)
 
             return {
                 "action": "chat"

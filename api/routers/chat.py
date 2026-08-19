@@ -1,105 +1,102 @@
 from fastapi import APIRouter
-
 from fastapi.responses import StreamingResponse
 
-from api.dependencies import rag
+from api.dependencies import rag_graph, prep_graph, memory
+from rag.graph import doc_prompt, web_prompt
+from llm.grok import llm
 
-from api.schemas.chat import (
-    ChatRequest,
-    ChatResponse
-)
+from api.schemas.chat import ChatRequest, ChatResponse
 
 
-router = APIRouter(
-    prefix="/chat",
-    tags=["Chat"]
-)
-
+router = APIRouter(prefix="/chat", tags=["Chat"])
 
 
 # ---------------------------------
 # Normal RAG Response
 # ---------------------------------
 
-@router.post(
-    "/ask",
-    response_model=ChatResponse
-)
-def ask_question(
-    request: ChatRequest
-):
-
-    answer = rag.ask(
-        request.question,
-        request.session_id
-    )
-
-
-    return {
-        "answer": answer
-    }
-
+@router.post("/ask", response_model=ChatResponse)
+def ask_question(request: ChatRequest):
+    result = rag_graph.invoke({
+        "question": request.question,
+        "session_id": request.session_id
+    })
+    return {"answer": result["answer"]}
 
 
 # ---------------------------------
-# Streaming RAG Response
+# Streaming RAG Response (real token-by-token)
 # ---------------------------------
 
-@router.post(
-    "/stream"
-)
-def stream_question(
-    request: ChatRequest
-):
+@router.post("/stream")
+def stream_question(request: ChatRequest):
 
     def generate():
-
         try:
+            state = prep_graph.invoke({
+                "question": request.question,
+                "session_id": request.session_id
+            })
 
-            for token in rag.stream(
-                request.question,
-                request.session_id
-            ):
+            route = state.get("route")
 
-                yield token
+            # Guardrail reject ya no_answer — seedha final jawab
+            if route == "final":
+                answer = state["answer"]
+                memory.add_user_message(request.session_id, request.question)
+                memory.add_ai_message(request.session_id, answer)
+                yield answer
+                return
 
+            # Email intent — is endpoint se stream nahi karte
+            if route == "email":
+                result = rag_graph.invoke({
+                     "question": request.question,
+                     "session_id": request.session_id
+                    })
+                yield result["answer"]
+                return
+
+            # Doc ya Web context mil gaya — ab real streaming
+            if route == "stream_doc":
+                messages = doc_prompt.format_messages(
+                    history=state.get("history", ""),
+                    context=state["context"],
+                    question=request.question
+                )
+            else:  # stream_web
+                messages = web_prompt.format_messages(
+                    context=state["context"],
+                    question=request.question
+                )
+
+            full_answer = ""
+            for chunk in llm.stream(messages):
+                if chunk.content:
+                    full_answer += chunk.content
+                    yield chunk.content
+
+            memory.add_user_message(request.session_id, request.question)
+            memory.add_ai_message(request.session_id, full_answer)
 
         except Exception as e:
-
-            print(
-                "STREAM ERROR:",
-                e
-            )
-
+            print("STREAM ERROR:", e)
             yield f"\nError: {str(e)}"
 
-
-
-    return StreamingResponse(
-
-        generate(),
-
-        media_type="text/plain"
-
-    )
-
+    return StreamingResponse(generate(), media_type="text/plain")
 
 
 # ---------------------------------
 # Email Draft Generation
 # ---------------------------------
 
-@router.post(
-    "/email-draft"
-)
-def email_draft(
-    request: ChatRequest
-):
-
-    draft = rag.generate_email_draft(
-        request.question,
-        request.session_id
-    )
-
-
-    return draft
+@router.post("/email-draft")
+def email_draft(request: ChatRequest):
+    result = rag_graph.invoke({
+        "question": request.question,
+        "session_id": request.session_id
+    })
+    return {
+        "subject": result.get("email_subject", ""),
+        "body": result.get("email_body", "")
+    }
