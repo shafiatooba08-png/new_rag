@@ -26,8 +26,12 @@ from llm.grok import llm
 from rag.graph import build_rag_graph
 from memory.storage import MemoryStorage
 from rag.search.web_search import WebSearch
-
+from ragas.run_config import RunConfig
 from datasets import Dataset
+from langchain_ollama import ChatOllama
+from ragas.llms import LangchainLLMWrapper
+from ragas.embeddings import LangchainEmbeddingsWrapper
+from langchain_huggingface import HuggingFaceEmbeddings
 from ragas import evaluate
 from ragas.metrics import (
     faithfulness,
@@ -88,7 +92,19 @@ def main():
     pending_emails = {}
     rag_graph = build_rag_graph(llm, retriever, memory, web_search, pending_emails)
     print("Pipeline ready.\n")
-
+    
+    ragas_llm = LangchainLLMWrapper(
+        ChatOllama(
+            model="qwen3.5:122b",
+            base_url="https://relation-creature-tap-bradley.trycloudflare.com",
+            temperature=0,
+        )
+    )
+    
+    ragas_embeddings = LangchainEmbeddingsWrapper(
+        HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+    )
+        
     answers, contexts_list = [], []
 
     for i, question in enumerate(questions, start=1):
@@ -112,6 +128,9 @@ def main():
     result = evaluate(
         dataset,
         metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
+        llm=ragas_llm,
+        embeddings=ragas_embeddings,
+        run_config=RunConfig(timeout=180, max_workers=1),
     )
 
     print("=" * 80)

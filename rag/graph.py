@@ -166,9 +166,9 @@ _CONFIRM_PHRASES = [
 # MAIN GRAPH (non-streaming: /ask and /email-draft use this)
 # ======================================
 
-def build_rag_graph(llm, retriever, memory, web_search: WebSearch, pending_emails: dict):
+def build_rag_graph(llm, pipeline, memory, web_search: WebSearch, pending_emails: dict):
 
-    guardrail = NextBridgeGuardrail()
+    guardrail = NextBridgeGuardrail(llm)
     intent_detector = IntentDetector(llm)
     email_service = EmailService()
 
@@ -223,9 +223,9 @@ def build_rag_graph(llm, retriever, memory, web_search: WebSearch, pending_email
 
     def retrieve_docs(state: RAGState) -> RAGState:
         query = state["search_question"]
-        docs_with_scores = retriever.vectorstore.similarity_search_with_score(query, k=5)
-        documents = [doc for doc, score in docs_with_scores if score < 1.1]
+        documents = pipeline.retrieve(query)
         return {"documents": documents}
+        
 
     def route_after_retrieve(state: RAGState) -> str:
         if state["documents"]:
@@ -275,8 +275,8 @@ def build_rag_graph(llm, retriever, memory, web_search: WebSearch, pending_email
             return {"email_subject": "Request", "email_body": msg, "answer": msg}
 
         topic = state["intent"].get("topic") or state["question"]
-        docs_with_scores = retriever.vectorstore.similarity_search_with_score(topic, k=5)
-        documents = [doc for doc, score in docs_with_scores if score < 1.1]
+        documents = pipeline.retrieve(topic)
+        
 
         sender_name = os.getenv("EMAIL_NAME", "")
         context = (
@@ -403,9 +403,9 @@ def build_rag_graph(llm, retriever, memory, web_search: WebSearch, pending_email
 # so chat.py can stream that last call token-by-token.
 # ======================================
 
-def build_prep_graph(llm, retriever, memory, web_search: WebSearch, pending_emails: dict):
+def build_prep_graph(llm, pipeline, memory, web_search: WebSearch, pending_emails: dict):
 
-    guardrail = NextBridgeGuardrail()
+    guardrail = NextBridgeGuardrail(llm)
     intent_detector = IntentDetector(llm)
     email_service = EmailService()
 
@@ -470,8 +470,7 @@ def build_prep_graph(llm, retriever, memory, web_search: WebSearch, pending_emai
 
     def retrieve_docs(state: RAGState) -> RAGState:
         query = state["search_question"]
-        docs_with_scores = retriever.vectorstore.similarity_search_with_score(query, k=5)
-        documents = [doc for doc, score in docs_with_scores if score < 1.1]
+        documents = pipeline.retrieve(query)
         return {"documents": documents}
 
     def route_after_retrieve(state: RAGState) -> str:
