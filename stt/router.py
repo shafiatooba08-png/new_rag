@@ -2,10 +2,6 @@ import os
 import uuid
 
 from fastapi import APIRouter, UploadFile, File
-from pydub import AudioSegment
-
-from .service import SpeechToTextService
-
 
 router = APIRouter(
     prefix="/voice",
@@ -13,13 +9,12 @@ router = APIRouter(
 )
 
 
-stt_service = SpeechToTextService()
-
-
 @router.post("/transcribe")
 async def transcribe_audio(
     file: UploadFile = File(...)
 ):
+    from pydub import AudioSegment
+    from .service import SpeechToTextService
 
     os.makedirs(
         "audio_uploads",
@@ -41,7 +36,7 @@ async def transcribe_audio(
         audio = AudioSegment.from_file(raw_filename)
         audio.export(wav_filename, format="wav")
 
-        text = stt_service.transcribe_file(
+        text = SpeechToTextService().transcribe_file(
             wav_filename
         )
 

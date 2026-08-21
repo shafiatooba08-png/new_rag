@@ -1,9 +1,9 @@
 from vectorstore.chroma_store import ChromaStore
+from retriever.pipeline import RetrievalPipeline
 from llm.grok import llm
 from rag.graph import build_rag_graph, build_prep_graph
 from memory.storage import MemoryStorage
 from rag.search.web_search import WebSearch
-from retriever.pipeline import RetrievalPipeline
 
 store = ChromaStore()
 web_search = WebSearch()

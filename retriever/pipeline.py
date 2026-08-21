@@ -7,17 +7,24 @@ class RetrievalPipeline:
 
     def __init__(self, llm, chroma_store, k=5, final_k=4):
         self.hybrid_retriever = build_hybrid_retriever(chroma_store, k=k)
-        self.self_query_retriever = build_self_query_retriever(llm, chroma_store, k=k)
+        try:
+            self.self_query_retriever = build_self_query_retriever(llm, chroma_store, k=k)
+        except Exception as e:
+            print("Self-query initialization failed, skipping:", e)
+            self.self_query_retriever = None
         self.final_k = final_k
 
     def retrieve(self, query):
         hybrid_docs = self.hybrid_retriever.invoke(query)
 
-        try:
-            self_query_docs = self.self_query_retriever.invoke(query)
-        except Exception as e:
-            print("Self-query failed, skipping:", e)
+        if self.self_query_retriever is None:
             self_query_docs = []
+        else:
+            try:
+                self_query_docs = self.self_query_retriever.invoke(query)
+            except Exception as e:
+                print("Self-query failed, skipping:", e)
+                self_query_docs = []
 
         combined = hybrid_docs + self_query_docs
 

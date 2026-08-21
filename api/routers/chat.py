@@ -72,9 +72,10 @@ def stream_question(request: ChatRequest):
 
             full_answer = ""
             for chunk in llm.stream(messages):
-                if chunk.content:
-                    full_answer += chunk.content
-                    yield chunk.content
+                content = chunk if isinstance(chunk, str) else getattr(chunk, "content", "")
+                if content:
+                    full_answer += content
+                    yield content
 
             memory.add_user_message(request.session_id, request.question)
             memory.add_ai_message(request.session_id, full_answer)

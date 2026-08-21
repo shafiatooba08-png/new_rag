@@ -7,48 +7,52 @@ class TTSService:
 
     def __init__(self):
 
-        self.engine = pyttsx3.init()
+        self.engine = None
 
-        self.engine.setProperty(
-            "rate",
-            150
-        )
+        self.rate = 150
+        self.volume = 1.0
 
-        self.engine.setProperty(
-            "volume",
-            1.0
-        )
+    def _get_engine(self):
 
+        if self.engine is None:
 
-    def generate_audio(
-        self,
-        text
-    ):
+            self.engine = pyttsx3.init("sapi5")
+
+            self.engine.setProperty(
+                "rate",
+                self.rate
+            )
+
+            self.engine.setProperty(
+                "volume",
+                self.volume
+            )
+
+        return self.engine
+
+    def generate_audio(self, text):
 
         os.makedirs(
             "audio",
             exist_ok=True
         )
 
-
         filename = (
             f"response_{uuid.uuid4()}.wav"
         )
-
 
         filepath = os.path.join(
             "audio",
             filename
         )
 
+        engine = self._get_engine()
 
-        self.engine.save_to_file(
+        engine.save_to_file(
             text,
             filepath
         )
 
-
-        self.engine.runAndWait()
-
+        engine.runAndWait()
 
         return filepath

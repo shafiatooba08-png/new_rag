@@ -1,3 +1,9 @@
+import os
+
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
 from fastapi import FastAPI
 
 from api.routers.chat import router as chat_router
@@ -8,8 +14,6 @@ from email_service.router import router as email_router
 
 from memory.database import create_tables
 from fastapi.middleware.cors import CORSMiddleware
-
-
 
 # Create database tables
 create_tables()

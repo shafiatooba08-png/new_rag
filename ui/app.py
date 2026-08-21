@@ -3,7 +3,7 @@ import requests
 import sys
 import os
 
-
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 sys.path.append(
     os.path.dirname(
         os.path.dirname(__file__)

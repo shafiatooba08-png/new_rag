@@ -1,5 +1,5 @@
-from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_chroma import Chroma
 
 
 class ChromaStore:
@@ -7,7 +7,8 @@ class ChromaStore:
     def __init__(self):
 
         self.embedding_function = HuggingFaceEmbeddings(
-            model_name="sentence-transformers/all-MiniLM-L6-v2"
+            model_name="sentence-transformers/all-MiniLM-L6-v2",
+            model_kwargs={"local_files_only": True}
         )
 
 

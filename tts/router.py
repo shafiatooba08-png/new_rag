@@ -10,16 +10,13 @@ router = APIRouter(
     tags=["TTS"]
 )
 
-tts_service = TTSService()
-
-
 class TTSRequest(BaseModel):
     text: str
 
 
 @router.post("/generate")
 async def generate_speech(request: TTSRequest):
-    filepath = tts_service.generate_audio(request.text)
+    filepath = TTSService().generate_audio(request.text)
     return FileResponse(
         filepath,
         media_type="audio/wav",
