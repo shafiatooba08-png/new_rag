@@ -16,3 +16,10 @@ class RAGState(TypedDict, total=False):
     is_email_confirmation: bool
     answer: str
     route: str
+
+    # --- CRAG / Self-RAG / adaptive routing additions ---
+    grade: str
+    retry_count: int
+    critique: str
+    critique_retry_count: int
+    query_complexity: str

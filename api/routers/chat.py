@@ -17,10 +17,11 @@ router = APIRouter(prefix="/chat", tags=["Chat"])
 
 @router.post("/ask", response_model=ChatResponse)
 def ask_question(request: ChatRequest):
+    config = {"configurable": {"thread_id": request.session_id}}
     result = rag_graph.invoke({
         "question": request.question,
         "session_id": request.session_id
-    })
+    }, config=config)
     return {"answer": result["answer"]}
 
 
@@ -50,10 +51,11 @@ def stream_question(request: ChatRequest):
 
             # Email intent — is endpoint se stream nahi karte
             if route == "email":
+                config = {"configurable": {"thread_id": request.session_id}}
                 result = rag_graph.invoke({
                      "question": request.question,
                      "session_id": request.session_id
-                    })
+                    }, config=config)
                 yield result["answer"]
                 return
 
@@ -93,10 +95,11 @@ def stream_question(request: ChatRequest):
 
 @router.post("/email-draft")
 def email_draft(request: ChatRequest):
+    config = {"configurable": {"thread_id": request.session_id}}
     result = rag_graph.invoke({
         "question": request.question,
         "session_id": request.session_id
-    })
+    }, config=config)
     return {
         "subject": result.get("email_subject", ""),
         "body": result.get("email_body", "")
