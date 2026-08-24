@@ -18,7 +18,7 @@ pydantic==2.13.4
 python-dotenv==1.2.2
 pyttsx3==2.99
 pyzmail36==1.0.5
-ragas==0.4.3
+ragas==0.3.9
 Requests==2.34.2
 scikit-learn==1.9.0
 scipy==1.18.0
