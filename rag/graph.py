@@ -127,6 +127,47 @@ Regards,
 )
 
 
+personal_email_prompt = ChatPromptTemplate.from_template(
+"""
+You are writing a short, professional email on behalf of an
+employee, addressed to the person/department mentioned below.
+
+The employee's reason/purpose:
+
+{reason}
+
+Original request (for extra context only, do not copy its wording):
+
+{question}
+
+Rules:
+- Write in a formal, professional tone — the kind of email sent to
+  a department or colleague at work. Avoid casual language like
+  "Hi", "thanks", or overly friendly phrasing.
+- Do NOT reference company policy or add any information beyond
+  what the employee stated.
+- Structure: a formal greeting, a clear statement of the issue or
+  request in 2-3 sentences, and a professional closing line
+  requesting appropriate action (e.g. "I would appreciate it if
+  this could be looked into at your earliest convenience.").
+- Do NOT invent a recipient name. Do NOT write a bracket placeholder
+  like "[Recipient's Name]". Start with a neutral formal greeting
+  such as "Dear Team," or "Dear Sir/Madam,".
+
+Return ONLY this format.
+
+Subject:
+<subject>
+
+Body:
+<body>
+
+End the email with:
+Regards,
+{sender_name}
+"""
+)
+
 def _is_valid_email(email: str) -> bool:
     pattern = r"^[\w\.-]+@[\w\.-]+\.\w+$"
     return re.match(pattern, email) is not None
@@ -158,6 +199,16 @@ _CONFIRM_PHRASES = [
     "send the email",
     "send",
     "yes",
+    "yeah",
+    "yep",
+    "yup",
+    "sure",
+    "ok",
+    "okay",
+    "go ahead",
+    "confirm",
+    "haan",
+    "theek hai",
     "please send it",
     "please send the email"
 ]

@@ -65,7 +65,7 @@ if __name__ == "__main__":
 
     # 1) Ek query jo pehli baar mein hi acchi tarah retrieve ho jani chahiye
     #    (isse dekhna hai ke grade turant "sufficient" aata hai, loop nahi chalta)
-    run_query(crag_graph, "What is NextBridge's leave policy?", session_id="demo-easy")
+    run_query(crag_graph, "Who is the CEO of NextBridge?", session_id="demo-easy")
 
     # 2) Ek query jo jaanbujh kar vague/off-target hai, taake pehli retrieval
     #    weak/irrelevant documents laaye aur corrective loop trigger ho.

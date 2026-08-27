@@ -202,7 +202,7 @@ if question:
 
         response = requests.post(
 
-            f"{API_URL}/chat/stream",
+            f"{API_URL}/chat/ask",
 
             json={
 
@@ -212,8 +212,6 @@ if question:
 
             },
 
-            stream=True,
-
             timeout=120
 
         )
@@ -222,21 +220,7 @@ if question:
 
         if response.status_code == 200:
 
-
-            for chunk in response.iter_content(
-
-                chunk_size=1024,
-
-                decode_unicode=True
-
-            ):
-
-
-                if chunk:
-
-                    answer += chunk
-
-
+            answer = response.json()["answer"]
 
             st.session_state.answer = answer
 
@@ -277,17 +261,6 @@ if question:
         st.error(
 
             "Cannot connect to FastAPI server"
-
-        )
-
-
-
-    except requests.exceptions.ChunkedEncodingError as e:
-
-
-        st.error(
-
-            f"Streaming interrupted: {e}"
 
         )
 

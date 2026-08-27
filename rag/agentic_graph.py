@@ -3,6 +3,7 @@ import sqlite3
 from langchain_core.prompts import ChatPromptTemplate
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.sqlite import SqliteSaver
+from cache.qa_cache import QACache
 
 from rag.graph_state import RAGState
 from rag.guardrails import NextBridgeGuardrail
@@ -17,6 +18,7 @@ from rag.graph import (
     doc_prompt,
     web_prompt,
     email_prompt,
+    personal_email_prompt,
     _format_docs_context,
     _format_web_context,
     _is_valid_email,
@@ -151,13 +153,29 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     guardrail = NextBridgeGuardrail(llm)
     intent_detector = IntentDetector(llm)
     email_service = EmailService()
+    qa_cache = QACache()    
 
     # ---------- existing-behavior nodes (unchanged from rag/graph.py) ----------
 
     def load_history(state: RAGState) -> RAGState:
         history = memory.get_history(state["session_id"])
         return {"history": history}
-
+    
+    def cache_check(state: RAGState) -> RAGState:
+        cached_answer = qa_cache.lookup(state["question"])
+        if cached_answer:
+            return {"answer": cached_answer, "route": "cache_hit"}
+        print(f"[Cache] MISS for question: {state['question']}")
+        return {"route": "cache_miss"}
+    def route_after_cache(state: RAGState) -> str:
+        if state.get("route") == "cache_hit":
+            return "cache_hit_end"
+        return "check_confirmation"
+    def cache_hit_end(state: RAGState) -> RAGState:
+        memory.add_user_message(state["session_id"], state["question"])
+        memory.add_ai_message(state["session_id"], state["answer"])
+        return {}
+    
     def check_confirmation(state: RAGState) -> RAGState:
         return {}
 
@@ -339,6 +357,7 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     def finalize_doc_answer(state: RAGState) -> RAGState:
         memory.add_user_message(state["session_id"], state["question"])
         memory.add_ai_message(state["session_id"], state["answer"])
+        qa_cache.store_answer(state["question"], state["answer"])
         return {}
 
     # ---------- Self-RAG: critique web answer, no regenerate, straight to disclaimer ----------
@@ -365,6 +384,7 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     def finalize_web_answer(state: RAGState) -> RAGState:
         memory.add_user_message(state["session_id"], state["question"])
         memory.add_ai_message(state["session_id"], state["answer"])
+        qa_cache.store_answer(state["question"], state["answer"])
         return {}
 
     # ---------- email (unchanged) ----------
@@ -374,20 +394,16 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
             msg = guardrail.rejection_message()
             return {"email_subject": "Request", "email_body": msg, "answer": msg}
 
-        topic = state["intent"].get("topic") or state["question"]
-        documents = pipeline.retrieve(topic)
-
+        reason = state["intent"].get("reason") or state["question"]
         sender_name = os.getenv("EMAIL_NAME", "")
-        context = (
-            "\n\n".join([doc.page_content for doc in documents])
-            if documents else "No additional company information available."
-        )
 
-        messages = email_prompt.format_messages(context=context, question=state["question"], sender_name=sender_name)
+        messages = personal_email_prompt.format_messages(
+            reason=reason, question=state["question"], sender_name=sender_name
+        )
         response = llm.invoke(messages)
         draft = response.content
 
-        subject, body = "Company Information", draft
+        subject, body = "Request", draft
         if "Subject:" in draft and "Body:" in draft:
             parts = draft.split("Body:", 1)
             subject = parts[0].replace("Subject:", "").strip()
@@ -446,8 +462,17 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     graph.add_node("email_draft", email_draft)
     graph.add_node("send_email", send_email_node)
 
+    graph.add_node("cache_check", cache_check)
+    graph.add_node("cache_hit_end", cache_hit_end)
+    
     graph.set_entry_point("load_history")
-    graph.add_edge("load_history", "check_confirmation")
+    graph.add_edge("load_history", "cache_check")
+    
+    graph.add_conditional_edges(
+        "cache_check", route_after_cache,
+        {"cache_hit_end": "cache_hit_end", "check_confirmation": "check_confirmation"},
+    )
+    graph.add_edge("cache_hit_end", END)
 
     graph.add_conditional_edges(
         "check_confirmation", route_after_confirmation,
