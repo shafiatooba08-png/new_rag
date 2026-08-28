@@ -249,7 +249,7 @@ if question:
 
             st.error(
 
-                "Failed to get response"
+                f"Request failed ({response.status_code}): {response.text}"
 
             )
 

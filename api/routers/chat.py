@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
+import logging
 
 from api.dependencies import rag_graph, prep_graph, memory
 from rag.graph import doc_prompt, web_prompt
@@ -9,6 +10,7 @@ from api.schemas.chat import ChatRequest, ChatResponse
 
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------
@@ -18,10 +20,14 @@ router = APIRouter(prefix="/chat", tags=["Chat"])
 @router.post("/ask", response_model=ChatResponse)
 def ask_question(request: ChatRequest):
     config = {"configurable": {"thread_id": request.session_id}}
-    result = rag_graph.invoke({
-        "question": request.question,
-        "session_id": request.session_id
-    }, config=config)
+    try:
+        result = rag_graph.invoke({
+            "question": request.question,
+            "session_id": request.session_id
+        }, config=config)
+    except Exception:
+        logger.exception("Chat graph failed for session %s", request.session_id)
+        raise
     return {"answer": result["answer"]}
 
 

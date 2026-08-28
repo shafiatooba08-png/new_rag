@@ -6,6 +6,7 @@ class RAGState(TypedDict, total=False):
     session_id: str
     history: str
     search_question: str
+    sub_questions: List[str] 
     documents: List[Any]
     context: str
     web_results: List[Dict]

@@ -20,12 +20,13 @@ class QACache:
         )
 
     def lookup(self, question: str):
-        results = self.store.similarity_search_with_relevance_scores(question, k=1)
+        results = self.store.similarity_search_with_score(question, k=1)
         if not results:
             return None
 
-        doc, score = results[0]
-        if score >= self.similarity_threshold:
+        doc, distance = results[0]
+        similarity = max(0.0, min(1.0, 1 - distance))
+        if similarity >= self.similarity_threshold:
             return doc.metadata.get("answer")
         return None
 

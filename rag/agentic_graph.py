@@ -139,6 +139,29 @@ Classification:
 """
 )
 
+decompose_prompt = ChatPromptTemplate.from_template(
+"""
+You are splitting a user's question into separate, independent
+sub-questions so each can be searched for individually.
+
+Question:
+
+{question}
+
+Instructions:
+- If the question asks about only ONE thing, output just that one
+  question unchanged.
+- If the question combines MULTIPLE distinct things (e.g. asks about
+  two or more different people, policies, or topics), split it into
+  separate standalone questions — one per line.
+- Each sub-question must be understandable on its own, without
+  needing the others for context.
+- Do NOT answer the questions. Do NOT add numbering, bullets, or
+  extra commentary. Output ONLY the question(s), one per line.
+
+Sub-questions:
+"""
+)
 
 def _add_disclaimer(answer: str, kind: str) -> str:
     if kind == "doc":
@@ -213,17 +236,25 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         complexity = "simple" if ("simple" in raw and "complex" not in raw) else "complex"
         print(f"[Adaptive Routing] classify_query -> {complexity}")
         return {"query_complexity": complexity}
-          
     
+    def decompose_query(state: RAGState) -> RAGState:
+        messages = decompose_prompt.format_messages(question=state["search_question"])
+        response = llm.invoke(messages)
+        lines = [line.strip() for line in response.content.strip().split("\n") if line.strip()]
+        if not lines:
+            lines = [state["search_question"]]
+        print(f"[Decompose] '{state['search_question']}' -> {lines}")
+        return {"sub_questions": lines}
+    def filter_sub_questions(state: RAGState) -> RAGState:                      # <-- naya add karo
+        sub_questions = state.get("sub_questions") or [state["search_question"]]
+        on_topic = [q for q in sub_questions if guardrail.check(q)]
+        print(f"[Guardrail Filter] {len(sub_questions)} sub-question(s) -> {len(on_topic)} on-topic")
+        return {"sub_questions": on_topic}
+    def route_after_filter(state: RAGState) -> str:                            # <-- naya add karo
+        if not state.get("sub_questions"):
+            return "reject"
+        return "retrieve_docs"
 
-    def guardrail_check(state: RAGState) -> RAGState:
-        return {}
-
-    def route_after_guardrail(state: RAGState) -> str:
-        check_text = state.get("search_question") or state["question"]
-        if guardrail.check(check_text):
-            return "retrieve_docs"
-        return "reject"
 
     def reject(state: RAGState) -> RAGState:
         answer = guardrail.rejection_message()
@@ -232,15 +263,24 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         return {"answer": answer}
 
     def retrieve_docs(state: RAGState) -> RAGState:
-        query = state["search_question"]
-        documents = pipeline.retrieve(query)
-        return {"documents": documents}
+        sub_questions = state.get("sub_questions") or [state["search_question"]]
+
+        all_documents = []
+        seen = set()
+
+        for sub_q in sub_questions:
+            docs = pipeline.retrieve(sub_q)
+            for doc in docs:
+                key = doc.page_content[:200]
+                if key not in seen:
+                    seen.add(key)
+                    all_documents.append(doc)
+
+        print(f"[Decompose] retrieved {len(all_documents)} unique documents across {len(sub_questions)} sub-question(s)")
+        return {"documents": all_documents}
     
     def route_after_retrieve(state: RAGState) -> str:
-        documents = state.get("documents") or []
-        if state.get("query_complexity") == "simple" and documents:
-            print("[Adaptive Routing] simple query with documents -> fast path (skip CRAG grading)")
-            return "generate_doc_answer"
+        
         return "grade_documents"
 
     # ---------- CRAG grading + corrective loop ----------
@@ -259,16 +299,21 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         grade = "sufficient" if ("sufficient" in raw and "insufficient" not in raw) else "insufficient"
         print(f"[CRAG] grade_documents: retry_count={state.get('retry_count', 0)} -> grade={grade}")
         return {"grade": grade}
-
+    
     def route_after_grade(state: RAGState) -> str:
         if state["grade"] == "sufficient":
             return "generate_doc_answer"
+
+        if state.get("query_complexity") == "simple":
+            print("[Adaptive Routing] simple query graded insufficient -> skip retries, go to web_search")
+            return "web_search"
 
         retry_count = state.get("retry_count", 0)
         if retry_count < max_retries:
             return "corrective_rewrite"
         print(f"[CRAG] retries exhausted ({retry_count}/{max_retries}) -> falling back to web_search")
         return "web_search"
+
 
     def corrective_rewrite(state: RAGState) -> RAGState:
         retry_count = state.get("retry_count", 0)
@@ -357,7 +402,8 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     def finalize_doc_answer(state: RAGState) -> RAGState:
         memory.add_user_message(state["session_id"], state["question"])
         memory.add_ai_message(state["session_id"], state["answer"])
-        qa_cache.store_answer(state["question"], state["answer"])
+        if state.get("critique") == "grounded":
+            qa_cache.store_answer(state["question"], state["answer"])
         return {}
 
     # ---------- Self-RAG: critique web answer, no regenerate, straight to disclaimer ----------
@@ -384,7 +430,8 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     def finalize_web_answer(state: RAGState) -> RAGState:
         memory.add_user_message(state["session_id"], state["question"])
         memory.add_ai_message(state["session_id"], state["answer"])
-        qa_cache.store_answer(state["question"], state["answer"])
+        if state.get("critique") == "grounded":
+           qa_cache.store_answer(state["question"], state["answer"])
         return {}
 
     # ---------- email (unchanged) ----------
@@ -440,7 +487,8 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     graph.add_node("detect_intent", detect_intent)
     graph.add_node("rewrite_question", rewrite_question)
     graph.add_node("classify_query", classify_query)
-    graph.add_node("guardrail_check", guardrail_check)
+    graph.add_node("decompose_query", decompose_query)
+    graph.add_node("filter_sub_questions", filter_sub_questions)
     graph.add_node("reject", reject)
     graph.add_node("retrieve_docs", retrieve_docs)
     graph.add_node("grade_documents", grade_documents)
@@ -482,13 +530,12 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         "detect_intent", route_after_intent,
         {"email_draft": "email_draft", "rewrite_question": "rewrite_question"},
     )
-    graph.add_edge("rewrite_question", "classify_query")
-    graph.add_edge("classify_query", "guardrail_check")
+    graph.add_edge("classify_query", "decompose_query")
+    graph.add_edge("decompose_query", "filter_sub_questions")
     graph.add_conditional_edges(
-        "guardrail_check", route_after_guardrail,
+        "filter_sub_questions", route_after_filter,
         {"retrieve_docs": "retrieve_docs", "reject": "reject"},
     )
-
     # CRAG loop
     graph.add_conditional_edges(
          "retrieve_docs", route_after_retrieve,
