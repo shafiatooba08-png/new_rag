@@ -53,7 +53,8 @@ class MemoryStorage:
 
     def get_history(
         self,
-        session_id
+        session_id,
+        limit=10
     ):
 
         messages = (
@@ -62,11 +63,13 @@ class MemoryStorage:
                 ChatMessage.session_id == session_id
             )
             .order_by(
-                ChatMessage.created_at
+                ChatMessage.created_at.desc()
             )
+            .limit(limit)
             .all()
         )
 
+        messages.reverse()
 
         history = []
 

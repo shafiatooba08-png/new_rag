@@ -105,12 +105,15 @@ Generated Answer:
 
 Instructions:
 
-- Respond with exactly "grounded" if every claim in the answer is
-  directly supported by the context above.
+- Respond with exactly "grounded" ONLY if BOTH of these are true:
+  1. Every claim in the answer is directly supported by the context above.
+  2. The context itself is clearly about NextBridge or the specific
+     topic asked in the question (not a generic, unrelated, or
+     third-party company's policy/article).
 - Respond with exactly "not_grounded" if the answer adds information,
-  facts, or claims that are not present in the context, or if it
-  presents unrelated/generic information as if it were specific to
-  the context.
+  facts, or claims that are not present in the context, OR if the
+  context itself is generic/unrelated to NextBridge and the question's
+  topic — even if the answer accurately reflects that unrelated context.
 
 Do not explain your reasoning. Answer with only one word.
 
@@ -236,7 +239,17 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         complexity = "simple" if ("simple" in raw and "complex" not in raw) else "complex"
         print(f"[Adaptive Routing] classify_query -> {complexity}")
         return {"query_complexity": complexity}
-    
+
+    # ---------- single guardrail check on the whole (unsplit) question ----------
+    def guardrail_check(state: RAGState) -> RAGState:
+        return {}
+
+    def route_after_guardrail(state: RAGState) -> str:
+        check_text = state.get("search_question") or state["question"]
+        if guardrail.check(check_text):
+            return "decompose_query"
+        return "reject"
+
     def decompose_query(state: RAGState) -> RAGState:
         messages = decompose_prompt.format_messages(question=state["search_question"])
         response = llm.invoke(messages)
@@ -245,16 +258,6 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
             lines = [state["search_question"]]
         print(f"[Decompose] '{state['search_question']}' -> {lines}")
         return {"sub_questions": lines}
-    def filter_sub_questions(state: RAGState) -> RAGState:                      # <-- naya add karo
-        sub_questions = state.get("sub_questions") or [state["search_question"]]
-        on_topic = [q for q in sub_questions if guardrail.check(q)]
-        print(f"[Guardrail Filter] {len(sub_questions)} sub-question(s) -> {len(on_topic)} on-topic")
-        return {"sub_questions": on_topic}
-    def route_after_filter(state: RAGState) -> str:                            # <-- naya add karo
-        if not state.get("sub_questions"):
-            return "reject"
-        return "retrieve_docs"
-
 
     def reject(state: RAGState) -> RAGState:
         answer = guardrail.rejection_message()
@@ -324,7 +327,7 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         response = llm.invoke(messages)
         new_query = response.content.strip()
         print(f"[CRAG] corrective_rewrite: '{state.get('search_question')}' -> '{new_query}' (attempt {retry_count + 1})")
-        return {"search_question": new_query, "retry_count": retry_count + 1}
+        return {"search_question": new_query, "sub_questions": [new_query], "retry_count": retry_count + 1}
 
     # ---------- web fallback ----------
 
@@ -337,7 +340,7 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
             return "generate_web_answer"
         return "no_answer"
 
-    # ---------- generation (memory write moved OUT of here, into finalize nodes) ----------
+    # ---------- generation ----------
 
     def generate_doc_answer(state: RAGState) -> RAGState:
         context = _format_docs_context(state["documents"])
@@ -487,8 +490,8 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     graph.add_node("detect_intent", detect_intent)
     graph.add_node("rewrite_question", rewrite_question)
     graph.add_node("classify_query", classify_query)
+    graph.add_node("guardrail_check", guardrail_check)
     graph.add_node("decompose_query", decompose_query)
-    graph.add_node("filter_sub_questions", filter_sub_questions)
     graph.add_node("reject", reject)
     graph.add_node("retrieve_docs", retrieve_docs)
     graph.add_node("grade_documents", grade_documents)
@@ -530,12 +533,17 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         "detect_intent", route_after_intent,
         {"email_draft": "email_draft", "rewrite_question": "rewrite_question"},
     )
-    graph.add_edge("classify_query", "decompose_query")
-    graph.add_edge("decompose_query", "filter_sub_questions")
+
+    # FIX: this edge was missing — without it the graph dead-ends after rewrite_question
+    graph.add_edge("rewrite_question", "classify_query")
+
+    graph.add_edge("classify_query", "guardrail_check")
     graph.add_conditional_edges(
-        "filter_sub_questions", route_after_filter,
-        {"retrieve_docs": "retrieve_docs", "reject": "reject"},
+        "guardrail_check", route_after_guardrail,
+        {"decompose_query": "decompose_query", "reject": "reject"},
     )
+    graph.add_edge("decompose_query", "retrieve_docs")
+
     # CRAG loop
     graph.add_conditional_edges(
          "retrieve_docs", route_after_retrieve,

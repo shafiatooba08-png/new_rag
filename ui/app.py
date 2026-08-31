@@ -2,6 +2,7 @@ import streamlit as st
 import requests
 import sys
 import os
+import uuid
 
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 sys.path.append(
@@ -50,6 +51,10 @@ if "last_question" not in st.session_state:
 
 if "voice_text" not in st.session_state:
     st.session_state.voice_text = ""
+
+
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
 
 
 # FIX:
@@ -208,7 +213,7 @@ if question:
 
                 "question": question,
 
-                "session_id": "default"
+                "session_id": st.session_state.session_id
 
             },
 
@@ -359,7 +364,6 @@ if st.session_state.answer:
                 f"TTS Error: {e}"
 
             )
-
 
 
 
