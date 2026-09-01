@@ -11,7 +11,18 @@ class NextBridgeGuardrail:
 You are a topic classifier for a company assistant that answers
 questions using NextBridge company documents.
 
-Decide if the question below is ON-TOPIC or OFF-TOPIC.
+Decide if the question below is ON-TOPIC, OFF-TOPIC, or GREETING.
+
+GREETING means the message is only a greeting or social pleasantry
+with no actual question or request in it, for example:
+- "hi", "hello", "hey", "hy"
+- "assalam o alaikum", "salam"
+- "good morning", "good evening"
+- "how are you"
+
+If the message contains a greeting AND a real question together
+(e.g. "hi, what is the leave policy?"), classify it as ON-TOPIC or
+OFF-TOPIC based on the question part, NOT as GREETING.
 
 ON-TOPIC means the question is related to ANY information that
 could reasonably be contained in NextBridge company documents,
@@ -40,11 +51,6 @@ Examples of ON-TOPIC questions:
 - "What is the maximum cost covered for cataract surgery?"
 - "Who is the head of HR department?"
 
-Examples of OFF-TOPIC questions:
-- "What is the capital of France?"
-- "Write a poem about the ocean"
-- "How do I cook biryani?"
-
 OFF-TOPIC means the question is unrelated to NextBridge
 or its company documents, such as general knowledge,
 unrelated companies, personal chit-chat, or unrelated
@@ -55,7 +61,7 @@ If the question mentions NextBridge, asks about company policies,
 benefits, HR matters, or requests sending/drafting an email on the
 employee's behalf, classify it as ON-TOPIC.
 
-Answer with ONLY one word: "on_topic" or "off_topic".
+Answer with ONLY one word: "on_topic", "off_topic", or "greeting".
 Do not explain. Do not add anything else.
 
 Question:
@@ -67,14 +73,31 @@ Answer:
 )
         
 
-    def check(self, question):
+    def classify(self, question):
+        """Returns one of: 'on_topic', 'off_topic', 'greeting'."""
         messages = self.prompt.format_messages(question=question)
         response = self.llm.invoke(messages)
         result = response.content.strip().lower()
-        return "on_topic" in result
+        if "greeting" in result:
+            return "greeting"
+        if "on_topic" in result:
+            return "on_topic"
+        return "off_topic"
+
+    def check(self, question):
+        """Backward-compatible bool check — True only for on_topic."""
+        return self.classify(question) == "on_topic"
 
     def rejection_message(self):
         return (
             "I can only answer questions related "
             "to NextBridge company documents."
+        )
+
+    def greeting_message(self):
+        return (
+            "Hi! I'm the NextBridge company assistant. "
+            "I can help with NextBridge policies, HR, benefits, "
+            "projects, and other company-related questions "
+            " what would you like to know?"
         )

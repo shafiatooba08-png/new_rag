@@ -246,9 +246,17 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
 
     def route_after_guardrail(state: RAGState) -> str:
         check_text = state.get("search_question") or state["question"]
-        if guardrail.check(check_text):
+        category = guardrail.classify(check_text)
+        if category == "greeting":
+            return "greet"
+        if category == "on_topic":
             return "decompose_query"
         return "reject"
+    def greet(state: RAGState) -> RAGState:
+        answer = guardrail.greeting_message()
+        memory.add_user_message(state["session_id"], state["question"])
+        memory.add_ai_message(state["session_id"], answer)
+        return {"answer": answer}
 
     def decompose_query(state: RAGState) -> RAGState:
         messages = decompose_prompt.format_messages(question=state["search_question"])
@@ -537,11 +545,13 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     # FIX: this edge was missing — without it the graph dead-ends after rewrite_question
     graph.add_edge("rewrite_question", "classify_query")
 
+    graph.add_node("greet", greet)
     graph.add_edge("classify_query", "guardrail_check")
     graph.add_conditional_edges(
         "guardrail_check", route_after_guardrail,
-        {"decompose_query": "decompose_query", "reject": "reject"},
+        {"decompose_query": "decompose_query", "reject": "reject", "greet": "greet"},
     )
+    graph.add_edge("greet", END)
     graph.add_edge("decompose_query", "retrieve_docs")
 
     # CRAG loop

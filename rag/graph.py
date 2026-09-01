@@ -511,14 +511,21 @@ def build_prep_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
 
     def route_after_guardrail(state: RAGState) -> str:
         check_text = state.get("search_question") or state["question"]
-        if guardrail.check(check_text):
+        category = guardrail.classify(check_text)
+        if category == "greeting":
+            return "greet"
+        if category == "on_topic":
             return "retrieve_docs"
         return "reject"
 
     def reject(state: RAGState) -> RAGState:
         answer = guardrail.rejection_message()
         return {"answer": answer, "route": "final"}
-
+    
+    def greet(state: RAGState) -> RAGState:
+        answer = guardrail.greeting_message()
+        return {"answer": answer, "route": "final"}
+    
     def retrieve_docs(state: RAGState) -> RAGState:
         query = state["search_question"]
         documents = pipeline.retrieve(query)
@@ -560,6 +567,7 @@ def build_prep_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     graph.add_node("detect_intent", detect_intent)
     graph.add_node("guardrail_check", guardrail_check)
     graph.add_node("reject", reject)
+    graph.add_node("greet", greet)
     graph.add_node("rewrite_question", rewrite_question)
     graph.add_node("retrieve_docs", retrieve_docs)
     graph.add_node("web_search", web_search_node)
@@ -584,7 +592,7 @@ def build_prep_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     graph.add_edge("rewrite_question", "guardrail_check")
     graph.add_conditional_edges(
         "guardrail_check", route_after_guardrail,
-        {"retrieve_docs": "retrieve_docs", "reject": "reject"}
+            {"retrieve_docs": "retrieve_docs", "reject": "reject", "greet": "greet"}
     )
     graph.add_conditional_edges(
         "retrieve_docs", route_after_retrieve,
@@ -596,6 +604,7 @@ def build_prep_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
     )
 
     graph.add_edge("reject", END)
+    graph.add_edge("greet", END)
     graph.add_edge("prepare_doc_answer", END)
     graph.add_edge("prepare_web_answer", END)
     graph.add_edge("no_answer", END)
