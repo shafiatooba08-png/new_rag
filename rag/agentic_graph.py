@@ -280,7 +280,7 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         seen = set()
 
         for sub_q in sub_questions:
-            docs = pipeline.retrieve(sub_q)
+            docs = pipeline.retrieve(sub_q, use_hyde=False, use_rag_fusion=True)
             for doc in docs:
                 key = doc.page_content[:200]
                 if key not in seen:
@@ -349,13 +349,23 @@ def build_crag_graph(llm, pipeline, memory, web_search: WebSearch, pending_email
         return "no_answer"
 
     # ---------- generation ----------
-
     def generate_doc_answer(state: RAGState) -> RAGState:
+        import time
+        t0 = time.time()
+
         context = _format_docs_context(state["documents"])
         messages = doc_prompt.format_messages(
             history=state.get("history", ""), context=context, question=state["question"]
         )
         response = llm.invoke(messages)
+
+        elapsed = time.time() - t0
+        meta = response.response_metadata
+        print(f"\n[METRICS] wall_clock={elapsed:.2f}s | "
+          f"prompt_tokens={meta.get('prompt_eval_count')} | "
+          f"output_tokens={meta.get('eval_count')} | "
+          f"total_duration_ms={meta.get('total_duration', 0)/1e6:.0f}")
+
         return {"answer": response.content}
 
     def generate_web_answer(state: RAGState) -> RAGState:

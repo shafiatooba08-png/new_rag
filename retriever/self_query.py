@@ -1,5 +1,6 @@
 from langchain_classic.chains.query_constructor.schema import AttributeInfo
 from langchain_classic.retrievers.self_query.base import SelfQueryRetriever
+from langchain_community.query_constructors.chroma import ChromaTranslator
 
 CATEGORIES = [
     "provident_fund", "medical_claim_form", "medical_benefits",
@@ -26,5 +27,6 @@ def build_self_query_retriever(llm, chroma_store, k=5):
         vectorstore=chroma_store.vector_store,
         document_contents=document_content_description,
         metadata_field_info=metadata_field_info,
+        structured_query_translator=ChromaTranslator(),
         search_kwargs={"k": k},
     )
